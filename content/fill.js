@@ -16,6 +16,10 @@
   const PILGRIM_PATHS = ["/pilgrim-details", "/spat/pilgrim-details"];
   const ROW = { name: "fname", age: "age", gender: "gender", idType: "photoIdType", idNumber: "idProofNumber" };
   const GENERAL = { email: "emailId", city: "city", state: "state", country: "country", pincode: "pincode" };
+  // 0.4.1: Vaikunta Dwara Darshanam Electronic DIP (/seva-dip/seva-dip-form): same field component, its own field names.
+  const ROWS_DEFAULT = ROW, GENERAL_DEFAULT = GENERAL;
+  const ROW_DIP = { name: "name", age: "age", gender: "gender", idType: "idType", idNumber: "idNumber" };
+  const GENERAL_DIP = { email: "pilgrimEmail", country: "pilgrimCountry", state: "pilgrimState", city: "pilgrimCity", pincode: "pilgrimPincode" };
   // Srivani Trust donation darshan: numbered fields per person (fName1, age1, ... on the live
   // site; the index is read from the page rather than assumed), native <select>s.
   const SRIVANI = (i) => ({ name: `fName${i}`, age: `age${i}`, gender: `gender${i}`, idType: `proofS${i}`, idNumber: `proofId${i}` });
@@ -25,6 +29,7 @@
   function pageKind() {
     if (location.hostname === HOST_MAIN && PILGRIM_PATHS.includes(location.pathname)) return "pilgrim-details";
     if (location.hostname === HOST_MAIN && /\/slot-booking$/.test(location.pathname) && byName(ROW.name).length) return "pilgrim-details";   // 0.3.1: Arjitha seva (/arjitha-seva/slot-booking?section=pilgrim-details) reuses the same form
+    if (location.hostname === HOST_MAIN && /^\/seva-dip\/seva-dip-form/.test(location.pathname) && byName(ROW_DIP.name).length) return "seva-dip";   // 0.4.1
     if (srivaniRows().length) return "srivani";
     if (globalThis.__ttdqfGeneric?.detect()) return "generic";   // 0.3.0: label-matched forms (content/generic.js)
     return null;
@@ -144,7 +149,15 @@
     return true;
   }
 
-  async function fillPilgrimDetails(pilgrims, contact, report) {
+  async function fillPilgrimDetails(pilgrims, contact, report, ROW_ = ROW, GENERAL_ = GENERAL) {
+    const ROW = ROW_, GENERAL = GENERAL_;   // 0.4.1: the e-DIP form passes its own field names
+    const persons = ROW !== ROWS_DEFAULT && byName("noofperson")[0];   // 0.4.1: e-DIP shows one row until "Number of Persons" is chosen
+    if (persons && pilgrims.length > byName(ROW.name).length) {
+      // up to 4 on the Vaikunta Dwara e-DIP (special darshan); other e-DIPs usually allow 2: take the largest the list offers
+      for (let n = Math.min(pilgrims.length, 4); n >= 2; n--) {
+        if (await chooseCombo(persons, String(n).padStart(2, "0"))) { await waitFor(() => byName(ROW.name).length >= n, 2000); break; }
+      }
+    }
     const names = byName(ROW.name);
     if (!names.length) throw new Error("No pilgrim rows found on this page.");
     const rows = names.map((_, i) => Object.fromEntries(Object.entries(ROW).map(([k, n]) => [k, byName(n)[i]])));
@@ -169,7 +182,13 @@
     for (const [key, name] of Object.entries(GENERAL)) {
       const value = contact?.[key];
       const el = byName(name)[0];
-      if (!value || !el || el.value.trim() || !enabled(el)) continue;
+      if (!value || !el || el.value.trim()) continue;
+      if (GENERAL !== GENERAL_DEFAULT && el.readOnly && !el.disabled) {   // 0.4.1: e-DIP country is a dropdown; the state/city wait for it
+        if (!(await chooseCombo(el, value))) report.warnings.push(`General · ${key}: choose it manually.`);
+        await sleep(300);
+        continue;
+      }
+      if (!enabled(el)) continue;
       await fillText(el, value, `General · ${key}`, report);
     }
   }
@@ -211,6 +230,7 @@
     setStatus("Filling… do not type until it finishes.", "busy");
     try {
       if (kind === "pilgrim-details") await fillPilgrimDetails(pilgrims, contact, report);
+      else if (kind === "seva-dip") await fillPilgrimDetails(pilgrims, contact, report, ROW_DIP, GENERAL_DIP);   // 0.4.1
       else if (kind === "generic") await globalThis.__ttdqfGeneric.fill(pilgrims, report, { fillText, chooseCombo, setSelect, waitFor, sleep, enabled });
       else await fillSrivani(pilgrims, report);
     } catch (err) {
@@ -230,7 +250,7 @@
   ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || sender.id !== ext.runtime.id) return undefined;
     if (message.type === "STATUS") {
-      sendResponse({ page: pageKind(), rows: byName(ROW.name).length });
+      sendResponse({ page: pageKind(), rows: byName(pageKind() === "seva-dip" ? ROW_DIP.name : ROW.name).length });
       return undefined;
     }
     if (message.type === "FILL") {

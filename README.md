@@ -51,6 +51,12 @@ appears beside the Fill button, so you choose the profile there and the form is 
 "Ticked pilgrims" keeps the old behaviour. Profiles store only a name and pilgrim ids (`shared/profiles.js`);
 the pilgrims' details stay where they were, encrypted when a passphrase is set.
 
+**0.4.1 — Vaikunta Dwara Darshanam Electronic DIP.** The e-DIP registration form (`/seva-dip/seva-dip-form`)
+uses its own field names, so it now has its own field map on the proven pilgrim-details filler. The extension first
+sets *Number of Persons* to the size of the chosen group (up to 04 on this special darshan; where the list stops
+at 02 it takes 02 and says who did not fit), then fills each pilgrim row and the General Details (email, country
+from its dropdown, state, city, pincode). Profiles work here too. Mock: `e2e/mock/seva-dip-form.html`.
+
 ## Install
 
 **Chrome / Edge / Brave:** `chrome://extensions` → Developer mode →

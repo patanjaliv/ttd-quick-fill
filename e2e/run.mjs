@@ -206,6 +206,42 @@ try {
   await m.screenshot(S + "out/profile.png");
   await m.navigate(popupUrl); await sleep(400);
   out.popupProfileValue = await m.exec(`return document.getElementById('profile-select').value + "|" + document.getElementById('profile-select').selectedOptions[0].textContent`);
+  // Eighth (0.4.1): the Vaikunta Dwara Darshanam Electronic DIP form: own field names, one row until "Number of Persons" is chosen.
+  await m.navigate("http://ttdevasthanams.ap.gov.in/seva-dip/seva-dip-form"); await sleep(800);
+  out.dipFab = !!(await m.exec(`return document.getElementById('ttdqf-fab')`));
+  await m.exec(`const s = document.getElementById('ttdqf-profile'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }`); await sleep(300);
+  await m.click(await m.find("#ttdqf-fab")); await sleep(14000);
+  out.dipStatus = await m.exec(`return document.getElementById('ttdqf-status')?.textContent`);
+  out.dipState = await m.exec(`return document.getElementById('state').textContent`);
+  await m.screenshot(S + "out/seva-dip.png");
+  // Ninth (0.4.1): a GROUP (profile "Family" = both pilgrims) chosen beside the on-page button fills the e-DIP form.
+  await m.newTab(); await m.navigate(popupUrl); await sleep(400);
+  out.dipGroupSaved = await m.execAsync(`const done = arguments[0]; (async () => {
+    const { pilgrims } = await globalThis.TTDQF.vault.read(browser);
+    await browser.storage.local.set({ profiles: [{ id: "prof-family", name: "Family", pilgrimIds: pilgrims.map(p => p.id) }], activeProfile: "" });
+    done(pilgrims.length); })().catch(e => done(String(e)));`);
+  await m.navigate("http://ttdevasthanams.ap.gov.in/seva-dip/seva-dip-form"); await sleep(1000);
+  await m.exec(`const s = document.getElementById('ttdqf-profile'); s.value = 'prof-family'; s.dispatchEvent(new Event('change'));`); await sleep(300);
+  await m.click(await m.find("#ttdqf-fab")); await sleep(14000);
+  out.dipGroupStatus = await m.exec(`return document.getElementById('ttdqf-status')?.textContent`);
+  out.dipGroupState = await m.exec(`return document.getElementById('state').textContent`);
+  // Tenth/eleventh (0.4.1): a group of 4 fills all 4 rows (Vaikunta Dwara e-DIP allows 4); where the list stops at 02, 2 are filled.
+  await m.newTab(); await m.navigate(popupUrl); await sleep(400);
+  out.dip4Saved = await m.execAsync(`const done = arguments[0]; (async () => {
+    const { pilgrims } = await globalThis.TTDQF.vault.read(browser);
+    const more = [{ id: "p3", name: "Lakshmana Rao", age: "29", gender: "Male", idType: "Aadhaar Card", idNumber: "999912345697", selected: true },
+                  { id: "p4", name: "Radha Rani", age: "27", gender: "Female", idType: "Passport", idNumber: "K1234567", selected: true }];
+    const all = [...pilgrims.filter(p => !more.some(x => x.id === p.id)), ...more];
+    await globalThis.TTDQF.vault.write(browser, { pilgrims: all });
+    await browser.storage.local.set({ profiles: [{ id: "prof-four", name: "Four", pilgrimIds: all.map(p => p.id) }], activeProfile: "" });
+    done(all.length); })().catch(e => done(String(e)));`);
+  for (const [tag, url] of [["dip4", "/seva-dip/seva-dip-form"], ["dip2max", "/seva-dip/seva-dip-form?max=2"]]) {
+    await m.navigate("http://ttdevasthanams.ap.gov.in" + url); await sleep(1000);
+    await m.exec(`const s = document.getElementById('ttdqf-profile'); s.value = 'prof-four'; s.dispatchEvent(new Event('change'));`); await sleep(300);
+    await m.click(await m.find("#ttdqf-fab")); await sleep(24000);
+    out[tag + "Status"] = await m.exec(`return document.getElementById('ttdqf-status')?.textContent`);
+    out[tag + "State"] = await m.exec(`return document.getElementById('state').textContent`);
+  }
 } catch (e) {
   out.error = String(e.stack || e);
 } finally {
@@ -229,7 +265,17 @@ const spatOk = (() => { try { const s = JSON.parse(out.spatState); return out.sp
 const profileOk = (() => { try { const s = JSON.parse(out.profileState); return out.profileSaved === true && out.profileSelectOptions?.length === 2 && /Filled 1 of 1/.test(out.profileStatus || "")
   && s.rows[0].fname === "Sita Devi" && s.rows[0].gender === "Female" && s.rows[1].fname === "" && out.popupProfileValue === "prof-parents|Parents (1)"; } catch { return false; } })();
 const arjithaOk = out.arjithaFab && /Filled 2 of 2/.test(out.arjithaStatus || "") && stateOk(out.arjithaState) && !/Unrecognised/.test(out.arjithaStatus || "");   // the proven adapter, not the generic layer
-out.pass = !out.error && !!profileOk && !!spatOk && !!arjithaOk && !!srivaniOk && out.popupListNames?.length === 2 && /Filled 2 of 2/.test(out.status || "") && stateOk(out.reactState) && filledBoth(out.messageResult) && stateOk(out.messageReactState) && !!vaultOk;
+const dipOk = (() => { try { const s = JSON.parse(out.dipState); return out.dipFab && /Filled 2 of 2/.test(out.dipStatus || "") && s.n === "02"
+  && s.rows[0].name === "Rama Krishna" && s.rows[0].gender === "Male" && s.rows[0].idType === "Aadhaar Card" && s.rows[0].idNumber === "999912345676"
+  && s.rows[1].name === "Sita Devi" && s.rows[1].gender === "Female" && s.rows[1].idNumber === "999912345684"
+  && s.general.pilgrimEmail === "rama@example.in" && s.general.pilgrimCountry === "India" && s.general.pilgrimState === "Andhra Pradesh" && s.general.pilgrimPincode === "517501"; } catch { return false; } })();
+out.dipOk = dipOk;
+out.dipGroupOk = (() => { try { const s = JSON.parse(out.dipGroupState); return out.dipGroupSaved === 2 && /Filled 2 of 2/.test(out.dipGroupStatus || "") && s.n === "02"
+  && s.rows[0].name === "Rama Krishna" && s.rows[1].name === "Sita Devi" && s.rows[1].idType === "Aadhaar Card"; } catch { return false; } })();
+out.dip4Ok = (() => { try { const s = JSON.parse(out.dip4State); return out.dip4Saved === 4 && /Filled 4 of 4/.test(out.dip4Status || "") && s.n === "04"
+  && s.rows[3].name === "Radha Rani" && s.rows[3].idType === "Passport" && s.rows[3].idNumber === "K1234567" && s.rows[2].gender === "Male"; } catch { return false; } })();
+out.dip2maxOk = (() => { try { const s = JSON.parse(out.dip2maxState); return /Filled 2 of 4/.test(out.dip2maxStatus || "") && s.n === "02" && s.rows.length === 2 && s.rows[1].name === "Sita Devi"; } catch { return false; } })();
+out.pass = !out.error && !!dipOk && !!out.dipGroupOk && !!out.dip4Ok && !!out.dip2maxOk && !!profileOk && !!spatOk && !!arjithaOk && !!srivaniOk && out.popupListNames?.length === 2 && /Filled 2 of 2/.test(out.status || "") && stateOk(out.reactState) && filledBoth(out.messageResult) && stateOk(out.messageReactState) && !!vaultOk;
 console.log(JSON.stringify(out, null, 1));
 console.log(out.pass ? "E2E PASS" : "E2E FAIL");
 process.exit(out.pass ? 0 : 1);

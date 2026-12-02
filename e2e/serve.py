@@ -5,6 +5,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
         import re
         p = re.sub(r'^https?://[^/]+', '', path.split('?')[0])
+        if p == '/seva-dip/seva-dip-form': return os.path.join(ROOT, 'seva-dip-form.html')   # 0.4.1: Vaikunta Dwara Darshanam e-DIP
         if p == '/spat/pilgrim-details': return os.path.join(ROOT, 'spat-pilgrim-details.html')   # 0.3.2: the gated field component (Nov 2026 site)
         if p in ('/pilgrim-details', '/arjitha-seva/slot-booking'): return os.path.join(ROOT, 'pilgrim-details.html')   # 0.3.1: Arjitha seva reuses the form
         if p == '/srivani': return os.path.join(ROOT, 'srivani.html')
